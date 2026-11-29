@@ -41,6 +41,45 @@ export function openResponses({ rows, title, locations = [], checkOwner, correct
     const scope = h('p', { class: 'response-scope' });
     const totals = h('p', { class: 'response-totals' });
     const summary = h('p', { role: 'status' });
+    const chosenQuestion = h('select', { 'aria-label': 'Question to summarize', onchange: paintAnswers });
+    const questionResults = h('div', { class: 'answer-counts' });
+    const analysis = h('details', { ontoggle: () => { if (analysis.open) paintQuestions(); } },
+      h('summary', {}, 'Answer counts'), h('label', {}, 'Question ', chosenQuestion), questionResults);
+    let reportEntries = [];
+    const questionId = (field) => JSON.stringify([field.id, field.label]);
+
+    function paintQuestions() {
+      const selected = chosenQuestion.value;
+      const labels = new Map();
+      for (const row of reportEntries) {
+        for (const field of row.fields) labels.set(questionId(field), field.label);
+      }
+      chosenQuestion.replaceChildren(h('option', { value: '' }, 'Choose a recorded question'),
+        ...[...labels].map(([id, label]) => h('option', { value: id }, label || 'Untitled question')));
+      chosenQuestion.value = labels.has(selected) ? selected : '';
+      chosenQuestion.disabled = !labels.size;
+      paintAnswers();
+    }
+
+    function paintAnswers() {
+      const counts = new Map();
+      let total = 0;
+      if (chosenQuestion.value) {
+        for (const row of reportEntries) {
+          const field = row.fields.find((item) => questionId(item) === chosenQuestion.value);
+          if (!field) continue;
+          total++;
+          counts.set(field.value, (counts.get(field.value) || 0) + 1);
+        }
+      }
+      const ordered = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      questionResults.replaceChildren(...(total ? [
+        h('p', {}, `${total} recorded answer${total === 1 ? '' : 's'} · ${counts.size} distinct`),
+        h('ul', {}, ordered.slice(0, 12).map(([answer, count]) =>
+          h('li', {}, answer || '(Blank)', ' · ', String(count)))),
+        ordered.length > 12 ? h('p', {}, 'The CSV includes every recorded answer.') : null,
+      ].filter(Boolean) : [h('p', {}, 'Choose a question to count exact recorded answers.')]));
+    }
     const list = h('div', { class: 'response-list' });
     const exportButton = button('Export CSV', () => {
       checkOwner();
@@ -61,6 +100,8 @@ export function openResponses({ rows, title, locations = [], checkOwner, correct
 
     function render() {
       const entries = visibleRows();
+      reportEntries = entries;
+      if (analysis.open) paintQuestions();
       page = Math.max(0, Math.min(page, Math.ceil(entries.length / PAGE_SIZE) - 1));
       const from = page * PAGE_SIZE;
       const batch = entries.slice(from, from + PAGE_SIZE);
@@ -110,7 +151,7 @@ export function openResponses({ rows, title, locations = [], checkOwner, correct
       body: h('div', {}, h('div', { class: 'response-actions' },
         h('label', {}, 'Status ', filter), h('label', {}, 'Location ', location),
         h('label', {}, 'From ', since), h('label', {}, 'To ', until), exportButton),
-      scope, totals, summary, list),
+      scope, totals, analysis, summary, list),
       foot: h('div', { class: 'response-actions' }, previous, next),
     };
   } });
