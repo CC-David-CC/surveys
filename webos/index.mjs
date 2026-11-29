@@ -4,7 +4,7 @@ import manifest from './app.json' with {type:'json'};
 export function mount(host) {
   const session = host.session();
   const view = mountBinaryStudio(host,{name:manifest.name,extension:manifest.extension,
-    openExtensions:[manifest.extension],browserSession:true});
+    openExtensions:[manifest.extension],browserSession:true,scopedStorage:true});
   view.execute = async (command,args) => {
     if (command !== 'submitResponse') throw Error('Unknown Surveys command.');
     if (session.public.kind !== 'registered' || host.session() !== session ||

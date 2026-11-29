@@ -336,7 +336,7 @@ function optionsPanel({ session }) {
     section('Thank-you screen',
       textField('Title', o.thankYou.title, 'ty-title', (v) => setOpt({ thankYou: { ...session.survey.options.thankYou, title: v } }, typed('tyt'))),
       textField('Message', o.thankYou.message, 'ty-msg', (v) => setOpt({ thankYou: { ...session.survey.options.thankYou, message: v } }, typed('tym')), { multiline: true, maxlength: 3000 }),
-      redirectField(o.thankYou.redirect, (v) => setOpt({ thankYou: { ...session.survey.options.thankYou, redirect: v.trim() } }, typed('tyr')))),
+      document.documentElement.dataset.editor === 'surveys' ? null : redirectField(o.thankYou.redirect, (v) => setOpt({ thankYou: { ...session.survey.options.thankYou, redirect: v.trim() } }, typed('tyr')))),
     section('Disqualified screen',
       h('p', { class: 'field-hint' }, 'Shown when skip logic disqualifies a respondent.'),
       textField('Title', o.disqualify.title, 'dq-title', (v) => setOpt({ disqualify: { ...session.survey.options.disqualify, title: v } }, typed('dqt'))),

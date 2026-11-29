@@ -19,6 +19,10 @@ const DEVICES = [
 
 export function openPreview(survey, { startPage = 0 } = {}) {
   const snap = publicSnapshot(survey);
+  if (document.documentElement.dataset.editor === 'surveys') {
+    snap.options.buttons = {...snap.options.buttons,done:'Finish preview'};
+    snap.options.thankYou = {...snap.options.thankYou,redirect:''};
+  }
   let device = (() => {
     try {
       return localStorage.getItem('sv:preview-device') || 'desktop';
