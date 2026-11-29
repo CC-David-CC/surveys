@@ -9,3 +9,9 @@
 .response-entry { border:1px solid var(--border); border-radius:.5rem; padding:.8rem; }
 .response-entry h3 { margin:0 0 .5rem; font-size:1rem; }
 .response-entry .response-actions { margin-top:.75rem; }
+
+.location-list, .location-form { display:grid; align-items:start; gap:.75rem; margin: 1rem 0; }
+.location-list button { justify-self:start; white-space:normal; text-align:start; }
+.location-form label { display:grid; gap:.25rem; }
+.record-location { display:block; padding:.75rem; text-align:center; }
+.response-location { overflow-wrap:anywhere; }

@@ -11,9 +11,10 @@ import {mount as mountBuilder} from '../src/views/builder/index.js';
 import {mountSurvey} from '../src/respond/render.js';
 import {decodeProject,acceptResponse,correctResponse,requireResponseOwner} from './project.js';
 import {openResponses} from './responses.js';
+import {manageLocations} from './locations.js';
 
 const root = document.getElementById('app');
-let identity, checkCurrent, session, builder, responses, revision, clean;
+let identity, checkCurrent, session, builder, responses, locations, revision, clean;
 const tools = h('header',{class:'survey-tools'});
 const body = h('main',{class:'survey-body'});
 root.replaceChildren(tools,body);
@@ -26,6 +27,7 @@ function checkOwner() {
 const results = button('Responses', () => openResponses({
   rows: () => responses,
   title: session.survey.title,
+  locations,
   checkOwner,
   correct(id, action, reason) {
     checkOwner();
@@ -38,7 +40,7 @@ const results = button('Responses', () => openResponses({
 
 function submitResponse(payload) {
   checkCurrent();
-  const result = acceptResponse(identity,session.survey,payload);
+  const result = acceptResponse(identity,session.survey,payload,locations);
   if (!result.ok) return result;
   responses.push(result.row);
   revision++;
@@ -51,15 +53,31 @@ function record() {
   survey.options.thankYou = {...survey.options.thankYou,redirect:''};
   openDialog({title:'Record a local response',full:true,build:() => {
     const host = h('div',{class:'scroll'});
-    mountSurvey(host,{survey,onSubmit:submitResponse});
-    return {body:host};
+    const choices = locations.filter((location) => !location.archived);
+    const pick = h('select', { 'aria-label': 'Response location' },
+      h('option', { value: '' }, 'No location'),
+      choices.map((location) => h('option', { value: location.id }, location.name)));
+    mountSurvey(host,{survey,onSubmit:(payload) => submitResponse({ ...payload, locationId: pick.value })});
+    return {body:h('div', {},
+      choices.length ? h('label', { class: 'record-location' }, 'Response location ', pick) : null,
+      host)};
   }});
+}
+
+function editLocations() {
+  checkOwner();
+  manageLocations(locations, (next) => {
+    checkOwner();
+    locations = next;
+    revision++;
+  });
 }
 
 async function open(project) {
   await builder?.unmount();
   body.replaceChildren();
   responses = project?.responses || [];
+  locations = project?.locations || [];
   session = createSession({survey:project?.survey || makeSurvey(),repo:{async saveSurvey() {}}});
   revision = clean = 0;
   session.subscribe((doc,change)=>{if (['edit','undo','redo'].includes(change.type)) revision++;});
@@ -67,7 +85,7 @@ async function open(project) {
     tools.replaceChildren(...actions);
     if (identity.kind === 'registered') {
       results.textContent = 'Responses ('+responses.length+')';
-      tools.append(button('Record response',record),results);
+      tools.append(button('Record response',record),results,button('Locations',editLocations));
     }
   }};
   builder = await mountBuilder(body,{app:{webos:true},session,sid:session.survey.id,frame});
@@ -83,7 +101,7 @@ window.webosProject = Object.freeze({
   project_dirty:()=>revision !== clean,
   async open_project(name,bytes) {await open(decodeProject(bytes,identity));return true;},
   project_snapshot() {
-    const project = {format:'webos-survey',version:1,survey:session.survey,owner:responses.length ? identity.owner : null,responses};
+    const project = {format:'webos-survey',version:1,survey:session.survey,owner:responses.length ? identity.owner : null,responses,locations};
     return {bytes:new TextEncoder().encode(JSON.stringify(project)),revision:String(revision)};
   },
   project_saved(value) {clean=Number(value);return clean===revision;},

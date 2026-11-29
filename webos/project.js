@@ -1,6 +1,7 @@
 import {normalizeSurvey,TYPE_BY_ID,publicSnapshot} from '../src/model/survey.js';
 import {validateResponse} from '../src/shared/runtime.js';
 import {answerText} from '../src/analysis/answers.js';
+import { validLocation, validLocations } from './locations.js';
 
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 function requireValue(ok) {
@@ -24,6 +25,9 @@ export function decodeProject(bytes,identity) {
   if (p.responses.length && (identity.kind !== 'registered' || p.owner !== identity.owner)) {
     throw Error('Responses belong to the signed-in workspace owner.');
   }
+  const locations = p.locations === undefined ? [] : p.locations;
+  requireValue(validLocations(locations));
+  const locationIds = new Set(locations.map((location) => location.id));
   const responseIds = new Set();
   for (const row of p.responses) {
     requireValue(typeof row?.id === 'string' && row.id.length > 0 && row.id.length <= 128 &&
@@ -31,13 +35,14 @@ export function decodeProject(bytes,identity) {
       Array.isArray(row.fields) && row.fields.every((field) => typeof field?.label === 'string' &&
         typeof field.value === 'string' && (field.id === undefined || idsForField(field.id))) &&
       (row.outcome === undefined || ['complete', 'disqualified'].includes(row.outcome)));
+    if (row.location !== undefined) requireValue(validLocation(row.location) && locationIds.has(row.location.id));
     responseIds.add(row.id);
     if (row.corrections === undefined) continue;
     requireValue(Array.isArray(row.corrections) && row.corrections.every((entry, index) =>
       validInstant(entry?.at) && entry.action === (index % 2 ? 'restore' : 'void') &&
       typeof entry.reason === 'string' && entry.reason.length <= 300));
   }
-  return {survey:normalizeSurvey(p.survey),responses:p.responses};
+  return {survey:normalizeSurvey(p.survey),responses:p.responses,locations};
 }
 
 const idsForField = (value) => typeof value === 'string' && /^[a-z_][a-z0-9_]{0,31}$/i.test(value);
@@ -60,14 +65,17 @@ export function correctResponse(identity, row, action, reason = '') {
   return { ...row, corrections: [...(row.corrections || []), entry] };
 }
 
-export function acceptResponse(identity,survey,payload) {
+export function acceptResponse(identity,survey,payload,locations = []) {
   requireResponseOwner(identity);
   if (!object(payload?.answers)) throw Error('Supply survey answers.');
+  const location = payload.locationId ? locations.find((entry) => entry.id === payload.locationId && !entry.archived) : null;
+  if (payload.locationId && !location) throw Error('Choose an active response location.');
   const result = validateResponse(publicSnapshot(survey),payload.answers);
   if (!result.ok) return result;
   const fields = survey.pages.flatMap(p => p.questions.filter(q => Object.hasOwn(result.answers,q.id))
     .map(q => ({id:q.id,label:q.title,value:answerText(q,result.answers[q.id])})));
   const outcome = result.outcome === 'disqualify' ? 'disqualified' : 'complete';
-  return {ok:true,outcome,
-    row:{id:crypto.randomUUID(),at:Date.now(),outcome,answers:result.answers,fields}};
+  const row = { id: crypto.randomUUID(), at: Date.now(), outcome, answers: result.answers, fields };
+  if (location) row.location = { id: location.id, name: location.name, timeZone: location.timeZone };
+  return { ok: true, outcome, row };
 }
