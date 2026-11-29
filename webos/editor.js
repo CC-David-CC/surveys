@@ -1,0 +1,76 @@
+import '../src/styles/tokens.css';
+import '../src/styles/base.css';
+import '../src/styles/components.css';
+import '../src/styles/app.css';
+import './editor.css';
+import {h} from '../src/lib/dom.js';
+import {openDialog} from '../src/lib/ui.js';
+import {makeSurvey,publicSnapshot} from '../src/model/survey.js';
+import {createSession} from '../src/data/session.js';
+import {mount as mountBuilder} from '../src/views/builder/index.js';
+import {mountSurvey} from '../src/respond/render.js';
+import {decodeProject,acceptResponse} from './project.js';
+
+const root = document.getElementById('app');
+let identity, checkCurrent, session, builder, responses, revision, clean;
+const tools = h('header',{class:'survey-tools'});
+const body = h('main',{class:'survey-body'});
+root.replaceChildren(tools,body);
+const button = (name,onclick) => h('button',{class:'btn',type:'button',onclick},name);
+const results = button('Responses',() => openDialog({title:'Local responses',build:() => ({
+  body:h('div',{},responses.length ? responses.map(row => h('section',{},h('h3',{},new Date(row.at).toLocaleString()),
+    row.fields.map(f=>h('p',{},h('strong',{},f.label+' '),f.value)))) : 'No responses recorded.'),
+})}));
+
+function submitResponse(payload) {
+  checkCurrent();
+  const result = acceptResponse(identity,session.survey,payload);
+  if (!result.ok) return result;
+  responses.push(result.row);
+  revision++;
+  results.textContent = 'Responses ('+responses.length+')';
+  return {ok:true,outcome:result.outcome};
+}
+function record() {
+  const survey = publicSnapshot(session.survey);
+  survey.options.thankYou = {...survey.options.thankYou,redirect:''};
+  openDialog({title:'Record a local response',full:true,build:() => {
+    const host = h('div',{class:'scroll'});
+    mountSurvey(host,{survey,onSubmit:submitResponse});
+    return {body:host};
+  }});
+}
+
+async function open(project) {
+  await builder?.unmount();
+  body.replaceChildren();
+  responses = project?.responses || [];
+  session = createSession({survey:project?.survey || makeSurvey(),repo:{async saveSurvey() {}}});
+  revision = clean = 0;
+  session.subscribe((doc,change)=>{if (['edit','undo','redo'].includes(change.type)) revision++;});
+  const frame = {setActions(actions) {
+    tools.replaceChildren(...actions);
+    if (identity.kind === 'registered') {
+      results.textContent = 'Responses ('+responses.length+')';
+      tools.append(button('Record response',record),results);
+    }
+  }};
+  builder = await mountBuilder(body,{app:{webos:true},session,sid:session.survey.id,frame});
+}
+window.webosProject = Object.freeze({
+  workspace_ready:()=>true,
+  async startSession(value,check) {
+    if (identity) throw Error('The survey session is already bound.');
+    identity = value;checkCurrent = check;await open(null);
+  },
+  submitResponse,
+  project_identity:()=>session.survey.id,
+  project_dirty:()=>revision !== clean,
+  async open_project(name,bytes) {await open(decodeProject(bytes,identity));return true;},
+  project_snapshot() {
+    const project = {format:'webos-survey',version:1,survey:session.survey,owner:responses.length ? identity.owner : null,responses};
+    return {bytes:new TextEncoder().encode(JSON.stringify(project)),revision:String(revision)};
+  },
+  project_saved(value) {clean=Number(value);return clean===revision;},
+  take_file_request:()=>null,
+});

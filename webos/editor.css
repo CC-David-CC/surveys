@@ -1,0 +1,4 @@
+.app { grid-template-rows:auto minmax(0,1fr); }
+.survey-body { display:flex; min-height:0; min-width:0; }
+.survey-body > .builder { flex:1; min-width:0; }
+.survey-tools { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; padding:.4rem; border-bottom:1px solid var(--border); }
