@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Surveys: build questionnaires, share them with a link, and analyze the results, stored in your own Puter cloud.",
+  "description": "Build and preview surveys and save local responses in WebOS My files.",
   "license": "MIT",
   "scripts": {
     "dev": "vite",
@@ -13,11 +13,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "lucide": "1.55.0",
-    "qrcode-generator": "2.0.4"
+    "lucide": "1.55.0"
   },
   "devDependencies": {
-    "fake-indexeddb": "6.2.5",
     "jsdom": "30.1.2",
     "vite": "8.3.4",
     "vitest": "5.0.3"

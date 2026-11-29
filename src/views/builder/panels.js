@@ -22,7 +22,7 @@ import {
 } from '../../model/survey.js';
 import * as edit from '../../model/edit.js';
 import { isAnswerable, questionNumbers, OTHER_ID, NONE_ID } from '../../shared/runtime.js';
-import { readableOn, safeHttpUrl } from '../../respond/render.js';
+import { readableOn } from '../../respond/render.js';
 
 const preset = (id) => ANSWER_PRESETS.find((p) => p.id === id).items;
 const choices = (labels) => labels.map((l) => makeChoice(l));
@@ -91,30 +91,6 @@ function textField(label, value, fk, onValue, { multiline = false, placeholder =
     : h('input', { class: 'input', id, value, maxlength, placeholder, 'data-fk': fk, oninput: (e) => onValue(e.target.value) });
   if (multiline) control.value = value;
   return h('div', { class: 'field' }, h('label', { for: id }, label), control);
-}
-
-/**
- * The thank-you redirect, saying right away when the text is not a link
- * respondents can be sent to (one without https://, or with a space), which
- * would otherwise be dropped without a word.
- */
-function redirectField(value, onValue) {
-  const field = textField('Then send respondents to (optional)', value, 'ty-redirect', (v) => {
-    onValue(v);
-    check(v);
-  }, { placeholder: 'https://example.com', maxlength: 2000 });
-  const input = field.querySelector('input');
-  const hint = h('p', { class: 'field-hint', id: domId('hint') }, 'Links must start with https:// or http://.');
-  input.setAttribute('aria-describedby', hint.id);
-  const check = (v) => {
-    const bad = !!v.trim() && !safeHttpUrl(v);
-    input.setAttribute('aria-invalid', String(bad));
-    hint.classList.toggle('field-error', bad);
-    hint.textContent = bad ? 'This is not a full link, so respondents will not be sent there. Start it with https://.' : 'Links must start with https:// or http://.';
-  };
-  check(value || '');
-  field.append(hint);
-  return field;
 }
 
 /* ---- Contrast (WCAG relative luminance) ---- */
@@ -335,8 +311,7 @@ function optionsPanel({ session }) {
         textField('Finish', o.buttons.done, 'btn-done', (v) => setOpt({ buttons: { ...session.survey.options.buttons, done: v } }, typed('done')), { maxlength: 40 }))),
     section('Thank-you screen',
       textField('Title', o.thankYou.title, 'ty-title', (v) => setOpt({ thankYou: { ...session.survey.options.thankYou, title: v } }, typed('tyt'))),
-      textField('Message', o.thankYou.message, 'ty-msg', (v) => setOpt({ thankYou: { ...session.survey.options.thankYou, message: v } }, typed('tym')), { multiline: true, maxlength: 3000 }),
-      document.documentElement.dataset.editor === 'surveys' ? null : redirectField(o.thankYou.redirect, (v) => setOpt({ thankYou: { ...session.survey.options.thankYou, redirect: v.trim() } }, typed('tyr')))),
+      textField('Message', o.thankYou.message, 'ty-msg', (v) => setOpt({ thankYou: { ...session.survey.options.thankYou, message: v } }, typed('tym')), { multiline: true, maxlength: 3000 })),
     section('Disqualified screen',
       h('p', { class: 'field-hint' }, 'Shown when skip logic disqualifies a respondent.'),
       textField('Title', o.disqualify.title, 'dq-title', (v) => setOpt({ disqualify: { ...session.survey.options.disqualify, title: v } }, typed('dqt'))),

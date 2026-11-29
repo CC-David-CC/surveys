@@ -184,17 +184,15 @@ export function deviceKind() {
  *
  * options:
  *   survey      the published snapshot
- *   collector   { thankYou } overrides, or null
  *   preview     true in the builder: shows a banner, never submits
  *   onSubmit    async ({ answers, startedAt, meta }) => { ok, outcome, errors?, message?, closed? }
  *               closed: { title, message } when the survey stopped taking
  *               responses (closed, link ended, full): shown in place of it
  *   onFinish    called with the outcome after the closing screen shows
  *   startPage   page index to open at (preview "jump to page")
- *   embedded    in another site's frame: a redirect is offered as a link
  *               that leaves the frame, not followed inside it
  */
-export function mountSurvey(root, { survey, collector = null, preview = false, onSubmit, onFinish, startPage = 0, embedded = false }) {
+export function mountSurvey(root, { survey, preview = false, onSubmit, onFinish, startPage = 0 }) {
   const opts = survey.options || {};
   const focusMode = opts.format === 'focus';
   const numbers = questionNumbers(survey);
@@ -241,7 +239,6 @@ export function mountSurvey(root, { survey, collector = null, preview = false, o
   const foot = el(
     'footer',
     { class: 'sv-foot' },
-    el('a', { href: 'https://developer.puter.com', target: '_blank', rel: 'noopener' }, 'Powered by Puter'),
   );
 
   if (preview) {
@@ -1197,23 +1194,11 @@ export function mountSurvey(root, { survey, collector = null, preview = false, o
   }
 
   function finish(outcome) {
-    const ty = (collector && collector.thankYou) || {};
-    const base = outcome === 'disqualified' ? opts.disqualify || {} : opts.thankYou || {};
-    const title = outcome === 'disqualified' ? base.title : ty.title || base.title;
-    const message = outcome === 'disqualified' ? base.message : ty.message || base.message;
-    // A link's own thank-you screen replaces the survey's, so the survey's
-    // redirect does not apply; blank text still falls back to the survey's.
-    const redirect = outcome === 'disqualified' ? '' : safeHttpUrl(collector && collector.thankYou ? ty.redirect : base.redirect);
+    const closing = outcome === 'disqualified' ? opts.disqualify : opts.thankYou;
     updateProgress(100);
     progress.hidden = true;
-    renderEnd(main, { title: title || 'Thank you', message, redirect: preview ? '' : redirect, done: true, embedded });
-    if (preview && redirect) {
-      main.querySelector('.sv-end').append(el('p', { class: 'sv-hint' }, `Respondents will be sent to ${redirect}`));
-    }
-    onFinish && onFinish(outcome);
-    // In a frame, going on automatically would load the page inside the
-    // frame (where many sites refuse to show); the link leaves the frame.
-    if (!preview && !embedded && safeHttpUrl(redirect)) setTimeout(() => location.assign(safeHttpUrl(redirect)), 1800);
+    renderEnd(main, { title: closing?.title || 'Thank you', message: closing?.message, done: true });
+    onFinish?.(outcome);
   }
 
   renderPage(false);

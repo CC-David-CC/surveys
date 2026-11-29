@@ -470,42 +470,6 @@ describe('0 to 10 scale', () => {
   });
 });
 
-describe('thank-you redirect', () => {
-  function redirecting() {
-    const s = makeSurvey({ title: 'R' });
-    s.options = { ...s.options, thankYou: { title: 'Thanks', message: '', redirect: 'https://example.com/next' } };
-    s.pages = [makePage({ id: 'p1', questions: [makeQuestion('text', { id: 'qa', title: 'qa' })] })];
-    return publicSnapshot(s);
-  }
-
-  it('offers a link that leaves the frame when embedded, and does not go on by itself', async () => {
-    vi.useFakeTimers();
-    try {
-      const root = host();
-      mountSurvey(root, { survey: redirecting(), embedded: true, onSubmit: async () => ({ ok: true, outcome: 'complete' }) });
-      next(root);
-      await vi.advanceTimersByTimeAsync(0);
-      const a = root.querySelector('.sv-end a[href="https://example.com/next"]');
-      expect(a.getAttribute('target')).toBe('_top');
-      expect(root.textContent).not.toContain('Taking you onward');
-      // jsdom would report a navigation attempt as an error; none comes.
-      await vi.advanceTimersByTimeAsync(3000);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("is replaced, not inherited, by a link's own thank-you screen", async () => {
-    const root = host();
-    const collector = { thankYou: { title: 'Thanks, partner', message: 'Your code is P-42.', redirect: '' } };
-    mountSurvey(root, { survey: redirecting(), collector, embedded: true, onSubmit: async () => ({ ok: true, outcome: 'complete' }) });
-    next(root);
-    await flush();
-    expect(root.querySelector('.sv-end-title').textContent).toBe('Thanks, partner');
-    expect(root.querySelector('.sv-end a')).toBeNull();
-  });
-});
-
 describe('date and time answers', () => {
   it('asks for the missing half instead of dropping a partial answer', () => {
     const s = makeSurvey({ title: 'D' });

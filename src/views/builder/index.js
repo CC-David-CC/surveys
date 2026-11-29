@@ -412,7 +412,6 @@ export async function mount(container, { app, session, sid, frame }) {
   frame.setActions([
     h('button', { type: 'button', class: 'btn hide-narrow', title: `Preview (${modKey()}+Shift+P)`, onclick: preview }, icon('eye'), 'Preview'),
     h('button', { type: 'button', class: 'btn btn-ghost btn-icon show-narrow', 'aria-label': 'Preview', onclick: preview }, icon('eye')),
-    !app?.webos && h('a', { class: 'btn btn-primary hide-narrow', href: `#/s/${sid}/collect` }, 'Collect responses', icon('chevRight', { size: 14 })),
   ].filter(Boolean));
 
   /* ---- Session ---- */
