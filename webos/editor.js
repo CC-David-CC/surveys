@@ -9,7 +9,8 @@ import {makeSurvey,publicSnapshot} from '../src/model/survey.js';
 import {createSession} from '../src/data/session.js';
 import {mount as mountBuilder} from '../src/views/builder/index.js';
 import {mountSurvey} from '../src/respond/render.js';
-import {decodeProject,acceptResponse} from './project.js';
+import {decodeProject,acceptResponse,correctResponse,requireResponseOwner} from './project.js';
+import {openResponses} from './responses.js';
 
 const root = document.getElementById('app');
 let identity, checkCurrent, session, builder, responses, revision, clean;
@@ -17,10 +18,23 @@ const tools = h('header',{class:'survey-tools'});
 const body = h('main',{class:'survey-body'});
 root.replaceChildren(tools,body);
 const button = (name,onclick) => h('button',{class:'btn',type:'button',onclick},name);
-const results = button('Responses',() => openDialog({title:'Local responses',build:() => ({
-  body:h('div',{},responses.length ? responses.map(row => h('section',{},h('h3',{},new Date(row.at).toLocaleString()),
-    row.fields.map(f=>h('p',{},h('strong',{},f.label+' '),f.value)))) : 'No responses recorded.'),
-})}));
+function checkOwner() {
+  checkCurrent();
+  requireResponseOwner(identity);
+}
+
+const results = button('Responses', () => openResponses({
+  rows: () => responses,
+  title: session.survey.title,
+  checkOwner,
+  correct(id, action, reason) {
+    checkOwner();
+    const index = responses.findIndex((row) => row.id === id);
+    if (index < 0) throw Error('This response no longer exists.');
+    responses[index] = correctResponse(identity, responses[index], action, reason);
+    revision++;
+  },
+}));
 
 function submitResponse(payload) {
   checkCurrent();
@@ -32,6 +46,7 @@ function submitResponse(payload) {
   return {ok:true,outcome:result.outcome};
 }
 function record() {
+  checkOwner();
   const survey = publicSnapshot(session.survey);
   survey.options.thankYou = {...survey.options.thankYou,redirect:''};
   openDialog({title:'Record a local response',full:true,build:() => {

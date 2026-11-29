@@ -24,20 +24,50 @@ export function decodeProject(bytes,identity) {
   if (p.responses.length && (identity.kind !== 'registered' || p.owner !== identity.owner)) {
     throw Error('Responses belong to the signed-in workspace owner.');
   }
+  const responseIds = new Set();
   for (const row of p.responses) {
-    requireValue(typeof row?.id === 'string' && Number.isFinite(row.at) && object(row.answers) &&
-      Array.isArray(row.fields) && row.fields.every(f=>typeof f?.label === 'string' && typeof f.value === 'string'));
+    requireValue(typeof row?.id === 'string' && row.id.length > 0 && row.id.length <= 128 &&
+      !responseIds.has(row.id) && validInstant(row.at) && object(row.answers) &&
+      Array.isArray(row.fields) && row.fields.every((field) => typeof field?.label === 'string' &&
+        typeof field.value === 'string' && (field.id === undefined || idsForField(field.id))) &&
+      (row.outcome === undefined || ['complete', 'disqualified'].includes(row.outcome)));
+    responseIds.add(row.id);
+    if (row.corrections === undefined) continue;
+    requireValue(Array.isArray(row.corrections) && row.corrections.every((entry, index) =>
+      validInstant(entry?.at) && entry.action === (index % 2 ? 'restore' : 'void') &&
+      typeof entry.reason === 'string' && entry.reason.length <= 300));
   }
   return {survey:normalizeSurvey(p.survey),responses:p.responses};
 }
 
-export function acceptResponse(identity,survey,payload) {
+const idsForField = (value) => typeof value === 'string' && /^[a-z_][a-z0-9_]{0,31}$/i.test(value);
+const validInstant = (value) => Number.isFinite(value) && Math.abs(value) <= 8.64e15;
+
+export function requireResponseOwner(identity) {
   if (identity.kind !== 'registered' || !identity.owner) throw Error('Only the signed-in workspace owner can record a response.');
+}
+
+export function responseVoided(row) {
+  return row.corrections?.at(-1)?.action === 'void';
+}
+
+export function correctResponse(identity, row, action, reason = '') {
+  requireResponseOwner(identity);
+  if (!['void', 'restore'].includes(action) || responseVoided(row) === (action === 'void')) {
+    throw Error('This response already has that status.');
+  }
+  const entry = { at: Date.now(), action, reason: String(reason).trim().slice(0, 300) };
+  return { ...row, corrections: [...(row.corrections || []), entry] };
+}
+
+export function acceptResponse(identity,survey,payload) {
+  requireResponseOwner(identity);
   if (!object(payload?.answers)) throw Error('Supply survey answers.');
   const result = validateResponse(publicSnapshot(survey),payload.answers);
   if (!result.ok) return result;
   const fields = survey.pages.flatMap(p => p.questions.filter(q => Object.hasOwn(result.answers,q.id))
-    .map(q => ({label:q.title,value:answerText(q,result.answers[q.id])})));
-  return {ok:true,outcome:result.outcome === 'disqualify' ? 'disqualified' : 'complete',
-    row:{id:crypto.randomUUID(),at:Date.now(),answers:result.answers,fields}};
+    .map(q => ({id:q.id,label:q.title,value:answerText(q,result.answers[q.id])})));
+  const outcome = result.outcome === 'disqualify' ? 'disqualified' : 'complete';
+  return {ok:true,outcome,
+    row:{id:crypto.randomUUID(),at:Date.now(),outcome,answers:result.answers,fields}};
 }

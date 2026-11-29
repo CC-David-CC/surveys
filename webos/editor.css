@@ -2,3 +2,10 @@
 .survey-body { display:flex; min-height:0; min-width:0; }
 .survey-body > .builder { flex:1; min-width:0; }
 .survey-tools { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; padding:.4rem; border-bottom:1px solid var(--border); }
+
+.response-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; }
+.response-actions input { min-width: 0; max-width:100%; }
+.response-list { display:grid; gap:.75rem; }
+.response-entry { border:1px solid var(--border); border-radius:.5rem; padding:.8rem; }
+.response-entry h3 { margin:0 0 .5rem; font-size:1rem; }
+.response-entry .response-actions { margin-top:.75rem; }
