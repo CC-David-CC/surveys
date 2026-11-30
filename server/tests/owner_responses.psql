@@ -1,0 +1,72 @@
+CREATE TEMP TABLE results(home integer,label text,accepted boolean);
+DO $$
+DECLARE
+    homes text[]; who text; other_id text; fixture record; doc jsonb; file_id uuid; s bigint; again bigint;
+    source_bytes bytea; sha text; code text; before_count bigint;
+BEGIN
+    SELECT array_agg(subject ORDER BY subject) INTO homes FROM (SELECT subject FROM webos_files.home ORDER BY subject LIMIT 2) x;
+    IF cardinality(homes) IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Two fixture homes required'; END IF;
+    FOR fixture IN SELECT * FROM fixtures ORDER BY label LOOP
+        file_id:=gen_random_uuid();
+        FOREACH who IN ARRAY homes LOOP
+            doc:=fixture.doc; other_id:=CASE WHEN who=homes[1] THEN homes[2] ELSE homes[1] END;
+            IF doc->>'owner' IN ('@owner','@other') THEN
+                doc:=jsonb_set(doc,'{owner}',to_jsonb(CASE WHEN doc->>'owner'='@owner' THEN who ELSE other_id END));
+            END IF;
+            source_bytes:=convert_to(doc::text,'UTF8');sha:=encode(sha256(source_bytes),'hex');
+            SELECT count(*) INTO before_count FROM webos_surveys.snapshot;
+            BEGIN
+                INSERT INTO webos_files.item VALUES(who,file_id,false);
+                INSERT INTO webos_files.content(bytes) VALUES(source_bytes) ON CONFLICT DO NOTHING;
+                INSERT INTO webos_files.revision VALUES(who,file_id,1,sha,who,clock_timestamp());
+                s:=webos_surveys.import_response_facts(who,file_id,1);
+                again:=webos_surveys.import_response_facts(who,file_id,1);
+                IF NOT fixture.valid THEN RAISE EXCEPTION 'Unexpected acceptance for %',fixture.label; END IF;
+                IF s IS DISTINCT FROM again OR webos_surveys.export_response_facts(s) IS DISTINCT FROM doc-ARRAY['format','version','survey'] THEN
+                    RAISE EXCEPTION 'Lost or duplicated facts for %',fixture.label;
+                END IF;
+                IF fixture.label LIKE 'independent locations%' AND (
+                    (SELECT count(*) FROM webos_surveys.response WHERE snapshot=s)<>3 OR
+                    (SELECT count(*) FROM webos_surveys.ranked_choice WHERE snapshot=s)<>2 OR
+                    (SELECT count(*) FROM webos_surveys.part_choice WHERE snapshot=s AND question='conditionGrid')<>3 OR
+                    (SELECT count(*) FROM webos_surveys.correction WHERE snapshot=s)<>2 OR
+                    (SELECT l.name||'/'||r.name FROM webos_surveys.recorded_location r JOIN webos_surveys.location l ON (r.snapshot,r.location)=(l.snapshot,l.id)
+                     WHERE r.snapshot=s AND response='first') IS DISTINCT FROM 'East office/Tokyo workshop'
+                   ) THEN RAISE EXCEPTION 'Wrong relational facts'; END IF;
+                IF fixture.label LIKE 'independent locations%' THEN
+                    BEGIN
+                        INSERT INTO webos_surveys.ranked_choice(snapshot,response,question,pos,choice) VALUES(s,'first','score',1,'x');
+                        RAISE EXCEPTION 'Rank attached to a numeric answer';
+                    EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+                    BEGIN
+                        INSERT INTO webos_surveys.answer_part(snapshot,response,question,part,value) VALUES(s,'first','rank','x','value');
+                        RAISE EXCEPTION 'Named field attached to a ranked answer';
+                    EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+                    BEGIN
+                        INSERT INTO webos_surveys.part_choice(snapshot,response,question,part,pos,choice) VALUES(s,'first','contact','name',1,'x');
+                        RAISE EXCEPTION 'Selected choice attached to a text component';
+                    EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+                END IF;
+            EXCEPTION WHEN data_exception OR integrity_constraint_violation OR insufficient_privilege THEN
+                GET STACKED DIAGNOSTICS code=RETURNED_SQLSTATE;
+                IF fixture.valid OR (fixture.label IN ('other owner','absent response owner') AND code<>'42501') THEN RAISE; END IF;
+            END;
+            IF (SELECT count(*) FROM webos_surveys.snapshot)<>before_count+fixture.valid::integer OR
+               (EXISTS(SELECT FROM webos_files.revision WHERE (subject,id,ordinal)=(who,file_id,1))) IS DISTINCT FROM fixture.valid THEN
+                RAISE EXCEPTION 'Partial state after %',fixture.label;
+            END IF;
+            INSERT INTO results VALUES(array_position(homes,who),fixture.label,fixture.valid);
+        END LOOP;
+    END LOOP;
+END;
+$$;
+SELECT accepted,count(DISTINCT label) AS cases,count(*) AS executions FROM results GROUP BY accepted ORDER BY accepted;
+SELECT label,accepted FROM results WHERE home=1 ORDER BY label;
+SET LOCAL ROLE webos_live_files;
+DO $$BEGIN
+    IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls)) THEN RAISE EXCEPTION 'Unrestricted test role'; END IF;
+    BEGIN PERFORM webos_surveys.export_response_facts(1);RAISE EXCEPTION 'Unexpected raw Survey read';EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN PERFORM FROM webos_surveys.response;RAISE EXCEPTION 'Unexpected Survey table access';EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END$$;
+SELECT 'restricted Files role refused raw reads and export';
+ROLLBACK;
