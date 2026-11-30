@@ -9,7 +9,7 @@ import {makeSurvey,publicSnapshot} from '../src/model/survey.js';
 import {createSession} from '../src/data/session.js';
 import {mount as mountBuilder} from '../src/views/builder/index.js';
 import {mountSurvey} from '../src/respond/render.js';
-import {decodeProject,acceptResponse,correctResponse,requireResponseOwner} from './project.js';
+import {decodeProject,acceptResponse,correctResponse,requireResponseOwner,designFile} from './project.js';
 import {openResponses} from './responses.js';
 import {manageLocations} from './locations.js';
 
@@ -100,6 +100,10 @@ window.webosProject = Object.freeze({
   project_identity:()=>session.survey.id,
   project_dirty:()=>revision !== clean,
   async open_project(name,bytes) {await open(decodeProject(bytes,identity));return true;},
+  export_design() {
+    checkCurrent();
+    return {name:'Questionnaire design.survey',bytes:designFile(session.survey)};
+  },
   project_snapshot() {
     const project = {format:'webos-survey',version:1,survey:session.survey,owner:responses.length ? identity.owner : null,responses,locations};
     return {bytes:new TextEncoder().encode(JSON.stringify(project)),revision:String(revision)};

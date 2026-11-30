@@ -16,3 +16,9 @@ The owner can void a test or mistaken response and restore it if needed. Add an 
 ## PostgreSQL review
 
 The independent build emits the source commit, tree, dependency-lock digest and packaged file checksums in `dist/component-build.json`. Build a clean committed checkout with Node 24.22.3. The first database migration reconstructs owner-local response facts in a private rehearsal. Production rollout still requires the questionnaire, Files and account checks. [Response schema, dependencies and replay](server/DEPENDENCIES.md)
+
+## Team questionnaires
+
+Export design uses the Desktop export picker and creates a new editable .survey file. It keeps unsaved question edits in the exported design and leaves the original file open. Open the exported file in My files before granting access. Each working copy belongs to the person who took it. When the owner adds a response or saved location to a shared file, that edition disappears from workers' shared-project lists. They retain their earlier local copy. Managers can still revoke the grant. If the owner wants to keep sharing design edits while collecting responses, keep the shared design and the private collection file separate. The same eligibility check prevents a worker from submitting private responses or a location directory.
+
+The deployed gateway uses the existing WebOS team and Files services. The application registers the eligible native editions and its two project permissions in migration 005. See the SQL and the restricted-role rehearsal in [the server dependency notes](server/DEPENDENCIES.md).

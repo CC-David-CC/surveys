@@ -4,7 +4,9 @@ import manifest from './app.json' with {type:'json'};
 export function mount(host) {
   const session = host.session();
   const view = mountBinaryStudio(host,{name:manifest.name,extension:manifest.extension,
-    openExtensions:[manifest.extension],browserSession:true,scopedStorage:true});
+    openExtensions:[manifest.extension],browserSession:true,scopedStorage:true,
+    fileExport:{direct:true,label:'Export design',title:'Save questionnaire design',extension:manifest.extension,
+      mime:'application/json',take:'export_design'}});
   view.execute = async (command,args) => {
     if (command !== 'submitResponse') throw Error('Unknown Surveys command.');
     if (session.public.kind !== 'registered' || host.session() !== session ||
@@ -16,5 +18,18 @@ export function mount(host) {
     if (!iframe.isConnected || iframe.inert) throw Error('Surveys is busy or closed.');
     return iframe.contentWindow.webosProject.submitResponse(args);
   };
+  if (session.public.kind === 'registered') {
+    const controller = new AbortController();
+    const dispose = view.dispose;
+    view.dispose = () => {controller.abort();dispose();};
+    view.ready.then(async () => {
+      const context = await host.storage.workspaceFileContext();
+      if (!context.valid() || controller.signal.aborted) return;
+      const {installTeamProjects} = await import('./team-projects.mjs');
+      await installTeamProjects(view,context,controller.signal,manifest);
+    }).catch(error => {
+      if (!controller.signal.aborted && ![403,404].includes(error.status)) console.warn('Survey team controls unavailable.',error.message);
+    });
+  }
   return view;
 }

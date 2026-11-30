@@ -1,1 +1,1 @@
-{"id":"surveys","name":"Surveys","entry":"index.mjs","extension":".survey","schema":"webos-survey/1"}
+{"id":"surveys","name":"Surveys","entry":"index.mjs","extension":".survey","schema":"webos-survey/1","teamProjects":true,"teamProjectHint":"Use Export design to save a questionnaire for sharing. Adding responses or saved locations to a shared file makes that revision private."}

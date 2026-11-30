@@ -1,6 +1,6 @@
 import {expect,test} from 'vitest';
 import {makeSurvey,makeQuestion} from '../src/model/survey.js';
-import {acceptResponse,correctResponse,decodeProject,responseVoided} from '../webos/project.js';
+import {acceptResponse,correctResponse,decodeProject,designFile,responseVoided} from '../webos/project.js';
 import {responseCsv} from '../webos/responses.js';
 
 test('only registered workspace owners can submit or open their response history', () => {
@@ -76,4 +76,28 @@ test('uses each recorded location calendar after renames and rejects malformed l
   expect(() => decodeProject(encode({ ...project, locations: [losAngeles] }), owner)).toThrow(/Invalid Surveys project/);
   expect(() => decodeProject(encode({ ...project, locations: [{ ...tokyo, timeZone: 'Unknown/Zone' }, losAngeles] }), owner)).toThrow(/Invalid Surveys project/);
   expect(() => decodeProject(encode({ ...project, locations: [tokyo, { ...losAngeles, name: 'TOKYO' }] }), owner)).toThrow(/Invalid Surveys project/);
+});
+
+test('design copy preserves the editable questions and logo and opens in a different workspace', () => {
+  const survey=makeSurvey();
+  survey.pages[0].questions.push(makeQuestion('text',{title:'Which bench?',required:true}));
+  survey.theme.logo='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const owner={kind:'registered',owner:'manager'};
+  const location={id:'site-123',name:'Private workshop',timeZone:'Asia/Tokyo'};
+  const qid=survey.pages[0].questions[0].id;
+  const result=acceptResponse(owner,survey,{answers:{[qid]:'Private bench'},locationId:location.id},[location]);
+  const row=correctResponse(owner,result.row,'void','Private reason');
+  const original={format:'webos-survey',version:1,survey,owner:'manager',locations:[location],responses:[row]};
+  const before=JSON.stringify(original);
+  const project=decodeProject(new TextEncoder().encode(before),owner);
+  const bytes=designFile(project.survey);
+  expect(JSON.parse(new TextDecoder().decode(bytes))).toEqual({
+    format:'webos-survey',version:1,survey:project.survey,owner:null,responses:[],locations:[],
+  });
+  const other=decodeProject(bytes,{kind:'registered',owner:'worker'});
+  expect(other.survey.theme.logo).toBe(survey.theme.logo);
+  expect(other.survey.pages[0].questions[0].id).toBe(qid);
+  expect(other.responses).toEqual([]);
+  expect(other.locations).toEqual([]);
+  expect(JSON.stringify(original)).toBe(before);
 });

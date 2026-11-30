@@ -79,3 +79,7 @@ export function acceptResponse(identity,survey,payload,locations = []) {
   if (location) row.location = { id: location.id, name: location.name, timeZone: location.timeZone };
   return { ok: true, outcome, row };
 }
+
+export function designFile(survey) {
+  return new TextEncoder().encode(JSON.stringify({format:'webos-survey',version:1,survey,owner:null,responses:[],locations:[]}));
+}
