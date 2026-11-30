@@ -20,3 +20,26 @@ Locations, answers, displayed fields and corrections are independent multivalued
 The database owner installs the migration. Its functions run with the caller’s privileges. Public execution is revoked and row security is enabled. The ordinary Files role has no direct access to these relations or raw export functions. Authenticated Files admission and the questionnaire-design importer are subsequent migrations. Migration 001 alone does not enable a production application.
 
 For a disposable rehearsal, run `python3 server/tests/owner_responses.py` and pipe its SQL into `psql -X -v ON_ERROR_STOP=1` in a test database with the WebOS schema, two fixture homes and migration 001. The optional `--story-zip` argument reads the two independent buyer-ticket survey openings. The transaction rolls back its fixture writes. The test covers two homes with the same item UUID, owner mismatch, missing owner, repeated import, empty lists, three different response outcomes/presence combinations, renamed locations, malformed history, duplicate selections and restricted-role reads.
+
+## Editable questionnaire
+
+Migration 002 rebuilds the complete native project. The accepted Files revision identifies one design, its single survey ID, and its optional embedded logo. The logo points to exact bytes in the existing content store. The importer checks canonical Base64, the declared media and its header, or the SVG document root. A second project can reuse those bytes. The file still exports as an editable browser project, including its embedded logo.
+
+| Relation | Candidate keys and dependency |
+| --- | --- |
+| Design and settings | The revision determines the header. The revision and section name determine its settings. Attribute columns contain only whitelisted scalar properties. A section row distinguishes absence from an explicitly empty section. |
+| Page and question | Page ID and page position are alternative keys within a revision. Question ID is unique across that revision. Page and question position also identify a question. Positions preserve the editor order. |
+| Question section and entries | A question and section identify an optional collection. Within one question, entry ID is unique and section plus position is an alternative key. Matrix rows and columns have separate ordered entries. A contact question instead has one map entry per named component. |
+| Page and choice jumps | The source page determines its page jump. A source question and one choice together determine its choice jump. A target page must exist later in the questionnaire. Special answers must be enabled on that source. |
+| Display condition | A target question determines its earlier source question, operator and operand as a single predicate. Joining every choice of the source to the target would invent conditions. |
+| History | Each recorded answer or displayed field retains its historical identity and wording even when the questionnaire changes. The current design can remove a question that still has recorded answers. |
+
+Run `node server/tests/questionnaires.mjs > questionnaires.json` from an installed app checkout to generate all 27 templates and a 14-type design. Run `python3 -B server/tests/design.py questionnaires.json /path/to/08-buyer-ticket.zip` and pipe the result to psql on a disposable database with migration 002 and two fixture homes. It checks the independent matrix dimensions, one conditional display, six jumps, logo deduplication, unrelated homes and atomic rollback of rejected documents. The JSON comparison covers the whole project and its ordered lists.
+
+## Private WebOS Files
+
+Install Storage migration 025 and Surveys migrations 001 through 004. Migration 004 takes the existing restricted Files runtime as the psql variable `files_role`. Only the path-bound native reader is callable by that role. Save uses the signed Files writer and the current enrolled subject. The accepted revision and digest must agree, including on same-byte retries. Revocation closes both reads and writes. The Files gateway matches the SQL reconstruction to the original wire shape and verifies its digest before returning it.
+
+An accepted response stays in its original position with its recorded time, answers, displayed fields, location and outcome. A later edition may append a response or an alternating void or restore. A subsequent correction preserves every earlier reason. A copied response-bearing file still requires its immutable owner. A portable response-free design can be independently adopted into a different enrolled user's home. A shared team questionnaire and its distribution rules require separate qualification.
+
+Run `python3 -B server/tests/personal_files.py webos_qa_surveys_native_01` under a rehearsal owner with psycopg. The test binds two independent test subjects to scoped sessions and switches to the actual non-owner Files role for the normal file operations. It checks revision checks, rejected writes, fresh and revoked sessions, histories and independent copies. All test writes roll back.

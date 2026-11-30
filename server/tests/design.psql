@@ -1,0 +1,50 @@
+CREATE TEMP TABLE result(label text,home int,accepted boolean);
+DO $$
+DECLARE homes text[]; who text; f record; item uuid; s bigint; original bytea; baseline bigint; n int;
+BEGIN
+    SELECT array_agg(subject) INTO homes FROM (SELECT subject FROM webos_files.home ORDER BY subject LIMIT 2) x;
+    IF cardinality(homes) IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'Need two fixture homes'; END IF;
+    FOR f IN SELECT * FROM fixtures ORDER BY label LOOP
+        item:=gen_random_uuid();original:=convert_to(f.doc::text,'UTF8');
+        FOREACH who IN ARRAY homes LOOP
+            SELECT count(*) INTO baseline FROM webos_surveys.snapshot;
+            BEGIN
+                INSERT INTO webos_files.content(bytes) VALUES(original) ON CONFLICT DO NOTHING;
+                INSERT INTO webos_files.item VALUES(who,item,false);
+                INSERT INTO webos_files.revision VALUES(who,item,1,encode(sha256(original),'hex'),who,clock_timestamp());
+                s:=webos_surveys.import_native(who,item,1);
+                IF NOT f.valid THEN RAISE EXCEPTION 'Unexpected accepted case %',f.label; END IF;
+                IF webos_surveys.export_native(s) IS DISTINCT FROM f.doc OR webos_surveys.import_native(who,item,1) IS DISTINCT FROM s THEN
+                    RAISE EXCEPTION 'Reconstruction or replay mismatch in %',f.label; END IF;
+                IF f.label='Fourteen types and branch graph' AND (
+                    (SELECT count(DISTINCT kind) FROM webos_surveys.question WHERE snapshot=s)<>14 OR
+                    (SELECT count(*) FROM webos_surveys.question_entry WHERE snapshot=s AND question='q_matrix' AND slot='rows')<>2 OR
+                    (SELECT count(*) FROM webos_surveys.question_entry WHERE snapshot=s AND question='q_matrix' AND slot='columns')<>3 OR
+                    (SELECT count(*) FROM webos_surveys.choice_jump WHERE snapshot=s)<>4 OR
+                    (SELECT count(*) FROM webos_surveys.page_jump WHERE snapshot=s)<>2 OR
+                    (SELECT count(*) FROM webos_surveys.display_condition WHERE snapshot=s AND source='q_single' AND question='q_text' AND value='yes')<>1 OR
+                    (SELECT c.bytes FROM webos_surveys.logo JOIN webos_files.content c USING(digest) WHERE snapshot=s)
+                       IS DISTINCT FROM decode(split_part(f.doc#>>'{survey,theme,logo}',',',2),'base64')
+                ) THEN RAISE EXCEPTION 'Unexpected decomposed facts for %',f.label; END IF;
+            EXCEPTION WHEN integrity_constraint_violation OR data_exception THEN
+                IF f.valid THEN RAISE NOTICE 'Case %',f.label; RAISE; END IF;
+            END;
+            IF (SELECT count(*) FROM webos_surveys.snapshot)<>baseline+f.valid::int OR
+              EXISTS(SELECT FROM webos_files.revision WHERE (subject,id,ordinal)=(who,item,1)) IS DISTINCT FROM f.valid THEN
+                RAISE EXCEPTION 'Partial result for %',f.label; END IF;
+            INSERT INTO result VALUES(f.label,array_position(homes,who),f.valid);
+        END LOOP;
+    END LOOP;
+    SELECT count(DISTINCT digest) INTO n FROM webos_surveys.logo;
+    IF n<>1 THEN RAISE EXCEPTION 'The two fixture logos should share immutable bytes'; END IF;
+END;
+$$;
+SELECT accepted,count(DISTINCT label),count(*) FROM result GROUP BY accepted ORDER BY accepted;
+SELECT label,accepted FROM result WHERE home=1 ORDER BY label;
+SET LOCAL ROLE webos_live_files;
+DO $$BEGIN
+    BEGIN PERFORM webos_surveys.export_native(1); RAISE EXCEPTION 'Unexpected raw export'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN PERFORM FROM webos_surveys.question; RAISE EXCEPTION 'Unexpected raw design access'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END$$;
+SELECT 'Runtime denied direct design and raw export';
+ROLLBACK;
