@@ -11,7 +11,7 @@ from uuid import uuid4
 import psycopg
 
 
-def run(database):
+def run(database, generated=False):
     if not database.startswith('webos_qa_'):
         raise ValueError('A private rehearsal database is required')
     with psycopg.connect(dbname=database) as db:
@@ -57,7 +57,12 @@ def run(database):
 
         def read(path, revision):
             model, = sql('SELECT webos_surveys.open_native(%s,%s,%s)',(path,*revision[:2])).fetchone()
-            return json.loads(model) if model is not None else None
+            document = json.loads(model) if model is not None else None
+            if generated and document is not None:
+                rendered, = sql('SELECT webos_files.open_generated(%s,%s,%s)',(path,*revision[:2])).fetchone()
+                if rendered is not None:
+                    assert sha256(rendered).hexdigest() == revision[2] and json.loads(rendered) == document
+            return document
 
         def move(path, dest, revision):
             sql('SELECT webos_files.change_location(%s,%s,%s,%s)',(path,revision[2],dest,f'{revision[0]}.{revision[1]}'))
@@ -82,6 +87,7 @@ def run(database):
         recovery = ['Recovery-'+uuid4().hex+'.survey']
         generic = ['Generic-'+uuid4().hex+'.txt']
         owner_login, colleague_login = login(owner), login(colleague)
+        sql("DELETE FROM webos_files.app_preview WHERE app='surveys' AND subject IN (%s,%s)",(owner,colleague))
         enroll(owner)
         with session(owner_login):
             first = save(path,original)
@@ -125,6 +131,8 @@ def run(database):
             assert read(generic,ordinary) is None
             denied('42501',lambda:sql('SELECT * FROM webos_surveys.response'))
             denied('42501',lambda:sql('SELECT webos_surveys.export_native(1)'))
+            if generated:
+                denied('42501',lambda:sql('SELECT webos_surveys.read_edition(%s,%s,%s)',(owner,*final[:2])))
         with session(colleague_login):
             denied('42501',lambda:save(renamed,original))
             denied('42501',lambda:read(renamed,final))
@@ -148,6 +156,26 @@ def run(database):
             denied('42501',lambda:save(renamed,extra,final))
             denied('42501',lambda:move(renamed,generic,final))
         assert sql('SELECT count(*) FROM webos_surveys.snapshot WHERE subject=%s AND item=%s',(owner,final[0])).fetchone()==(6,)
+        if generated:
+            total, novel = sql("""SELECT count(*),count(*) FILTER(WHERE r.codec='surveys/1-json-1' AND r.opaque_digest IS NULL
+                AND NOT EXISTS(SELECT FROM webos_files.content c WHERE c.digest=r.digest))
+                FROM webos_files.revision r WHERE (r.subject,r.id)=(%s,%s)""",(owner,final[0])).fetchone()
+            assert total == novel == 6
+            legacy_path = ['Earlier-answers-'+uuid4().hex+'.survey']
+            enroll(owner)
+            sql("DELETE FROM webos_files.project_extension WHERE extension='.survey'")
+            legacy_bytes = json.dumps(voided,ensure_ascii=False,indent=2).encode()
+            with session(fresh):
+                legacy = save(legacy_path,legacy_bytes)
+            sql("INSERT INTO webos_files.project_extension VALUES('.survey','surveys/1-json-1')")
+            with session(fresh):
+                denied('22023',lambda:save(legacy_path,original,legacy))
+                new = save(legacy_path,restored,legacy)
+                assert new[1]==2 and read(legacy_path,new)==restored
+            old_bytes, old_codec = sql("""SELECT webos_files.revision_bytes(r.subject,r.id,r.ordinal),r.codec
+                FROM webos_files.revision r WHERE (r.subject,r.id,r.ordinal)=(%s,%s,1)""",(owner,new[0])).fetchone()
+            assert old_codec is None and old_bytes==legacy_bytes
+            print('PASS six generated editions without serialized blobs and one older response-bearing file converted with intact history and original bytes')
         db.rollback()
         print('PASS private Files owner Save, same-digest stale save, accepted revision, Save As, rename and fresh session reopen')
         print('PASS response, void, restore, removed design question, history immutability and failed edit rollback')

@@ -11,7 +11,7 @@ from uuid import uuid4
 import psycopg
 
 
-def verify(database):
+def verify(database, generated=False):
     if not database.startswith('webos_qa_surveys_'):
         raise ValueError('Disposable Surveys database required')
     results=[]
@@ -81,7 +81,12 @@ def verify(database):
             return sql("SELECT name,permission FROM webos_teams.documents('surveys')").fetchall()
 
         def read(name,rev):
-            return json.loads(one('SELECT webos_surveys.open_native(%s,%s,%s)',[name],*rev[:2]))
+            model = json.loads(one('SELECT webos_surveys.open_native(%s,%s,%s)',[name],*rev[:2]))
+            if generated:
+                rendered = one('SELECT webos_files.open_generated(%s,%s,%s)',[name],*rev[:2])
+                if rendered is not None:
+                    assert sha256(rendered).hexdigest() == rev[2] and json.loads(rendered) == model
+            return model
 
         manager,worker,other=account(),account(),account()
         team=uuid4()
@@ -161,6 +166,32 @@ def verify(database):
         assert one("""SELECT r.actor FROM webos_files.revision r WHERE (r.subject,r.id,r.ordinal)=(%s,%s,2)""",manager[0],home[0])==worker[0]
         results.extend(['Accepted working-copy and author survive retry','Manager can withdraw the grant after making the project private',
                         'Independent private responses and worker draft survive loss of sharing'])
+        if generated:
+            assert one("""SELECT count(*) FROM webos_files.revision r WHERE (r.subject,r.id)=(%s,%s)
+                AND r.codec='surveys/1-json-1' AND r.opaque_digest IS NULL""",manager[0],home[0])==6
+            legacy_name, legacy_local = 'Earlier questionnaire.survey','Earlier working copy.survey'
+            sql("DELETE FROM webos_files.project_extension WHERE extension='.survey'")
+            with session(manager):
+                legacy_base = save(legacy_name,clean)
+                legacy_project = share(legacy_name,'edit',legacy_base)
+            with session(worker):
+                take(legacy_project,legacy_local,uuid4())
+                legacy_draft = save(legacy_local,edited,info(legacy_local))
+            sql("INSERT INTO webos_files.project_extension VALUES('.survey','surveys/1-json-1')")
+            with session(worker):
+                legacy_receipt = submit(legacy_project,legacy_local,legacy_draft,legacy_base)
+                assert legacy_receipt==f'{legacy_base[0]}.2'
+                assert submit(legacy_project,legacy_local,legacy_draft,legacy_base)==legacy_receipt
+            with session(manager):
+                accepted_legacy = info(legacy_name)
+                assert read(legacy_name,accepted_legacy)==edited
+            migrated = sql("""SELECT codec,opaque_digest,actor FROM webos_files.revision
+                WHERE (subject,id,ordinal)=(%s,%s,2)""",(manager[0],legacy_base[0])).fetchone()
+            assert migrated==('surveys/1-json-1',None,worker[0])
+            for who,revision in ((worker[0],legacy_draft),(manager[0],legacy_base)):
+                assert sql("""SELECT codec,encode(sha256(webos_files.revision_bytes(subject,id,ordinal)),'hex')
+                    FROM webos_files.revision WHERE (subject,id,ordinal)=(%s,%s,%s)""",(who,*revision[:2])).fetchone()==(None,revision[2])
+            results.append('Earlier manager and worker projects stay byte-identical and the one accepted contribution is generated')
         db.rollback()
     return results
 
