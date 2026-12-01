@@ -13,9 +13,13 @@ The owner can void a test or mistaken response and restore it if needed. Add an 
 3. Rename a question or location, then open the local report. The older response keeps its original labels. Void a test record with a reason, show it with the **Voided** filter, and restore it. Export the visible selection to CSV. Save the `.survey` through My files, close, and reopen in a fresh sign-in.
 4. In Anon, design and preview a small survey, then save and reopen the temporary file. Check that the Record response, Locations, and Responses controls are absent. A new guest session starts with an empty temporary Files scope.
 
-## PostgreSQL review
+## PostgreSQL storage and recovery
 
-The independent build emits the source commit, tree, dependency-lock digest and packaged file checksums in `dist/component-build.json`. Build a clean committed checkout with Node 24.22.3. The first database migration reconstructs owner-local response facts in a private rehearsal. Production rollout still requires the questionnaire, Files and account checks. [Response schema, dependencies and replay](server/DEPENDENCIES.md)
+Signed-in WebOS saves commit the questionnaire and its private response history to normalized PostgreSQL tables. My files keeps the file name, permissions and accepted revision. Opening or downloading generates the editable project for that revision. Earlier accepted file bytes and uploaded logos keep their original checksums. [Response schema, dependencies and replay](server/DEPENDENCIES.md#generated-editions)
+
+An accepted response keeps the question wording and location captured at submission. Use **Void response** or **Restore response** to append a correction. If the project changed in another window, use **Save as** to protect your edit under a separate filename. Reopen the accepted revision from My files before applying changes to it. Team sharing applies to questionnaire designs with empty response and location lists.
+
+The independent build writes its source commit, tree, dependency-lock digest and package checksums in `dist/component-build.json`. Build a committed checkout with Node 24.22.3. General availability requires the physical-phone replay. [Deployed WebOS preview](https://github.com/CC-David-CC/WebOS/commit/40c393cc659260270036b3d86a99e0756101d021)
 
 ## Team questionnaires
 

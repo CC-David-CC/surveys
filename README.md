@@ -4,6 +4,8 @@ Build a questionnaire, preview it on different screen sizes, and record local re
 
 A signed-in project owner can record responses and reopen them in the same project. Anon can design and preview forms, with temporary guest Files storage. Preview answers are discarded.
 
+On ksu.codes, designated preview accounts save survey designs and response history in PostgreSQL. My files generates the editable `.survey` project on open or download. Physical-phone testing is pending. [Storage and recovery](WEBOS.md#postgresql-storage-and-recovery)
+
 Choose **Export design** to save a separate editable questionnaire containing its questions, branches, theme and logo. Responses, corrections and saved locations stay in your original project. With a team-enabled account, open the exported file and choose **Team projects** to grant an existing member read or edit access. A worker opens a working copy in My files. An edit grant lets them submit a saved design.
 
 With Node 24.22.3, run `npm ci`, `npm test -- --maxWorkers=2`, and `npm run build`. The JavaScript editor is packaged for the WebOS Desktop document host. [Integration and review notes](WEBOS.md)
