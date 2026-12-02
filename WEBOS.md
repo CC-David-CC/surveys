@@ -17,6 +17,8 @@ The owner can void a test or mistaken response and restore it if needed. Add an 
 
 Signed-in WebOS saves commit the questionnaire and its private response history to normalized PostgreSQL tables. `webos/index.mjs` uses the viewer’s `createAppProjectStore` for projects opened in Surveys. Named files retain the existing Files path and accepted revision checks. Both readers generate the editable project for that revision. Earlier accepted file bytes and uploaded logos keep their original checksums. [Response schema, dependencies and replay](server/DEPENDENCIES.md#generated-editions)
 
+Surveys migration 008 registers its private-project cleanup after Storage migration 043. For a disabled account in the retirement queue, cleanup removes the private questionnaire and responses, including all editions and their unreferenced logos. The shared design archive and the worker’s accepted copies keep their original revisions. A dependency that still holds the project postpones its cleanup.
+
 An accepted response keeps the question wording and location captured at submission. Use **Void response** or **Restore response** to append a correction. If the project changed in another window, use **Save as** to protect your edit in a separate project. Reopen the accepted revision before applying changes to it. Team sharing applies to questionnaire designs with empty response and location lists.
 
 The independent build writes its source commit, tree, dependency-lock digest and package checksums in `dist/component-build.json`. Build a committed checkout with Node 24.22.3.
