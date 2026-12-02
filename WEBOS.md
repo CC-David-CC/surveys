@@ -19,6 +19,8 @@ Signed-in WebOS saves commit the questionnaire and its private response history 
 
 Surveys migration 008 registers its private-project cleanup after Storage migration 043. For a disabled account in the retirement queue, cleanup removes the private questionnaire and responses, including all editions and their unreferenced logos. The shared design archive and the worker’s accepted copies keep their original revisions. A dependency that still holds the project postpones its cleanup.
 
+Surveys migration 009 follows Storage migration 044. When a formerly shared project later records private answers, retirement removes the unreferenced editions and their unused logos. The exact design revisions named by contribution receipts or working copies remain available to those records. The original project stays closed to team recovery after its last accepted edition became private. A referenced private edition stays sealed and keeps cleanup pending.
+
 An accepted response keeps the question wording and location captured at submission. Use **Void response** or **Restore response** to append a correction. If the project changed in another window, use **Save as** to protect your edit in a separate project. Reopen the accepted revision before applying changes to it. Team sharing applies to questionnaire designs with empty response and location lists.
 
 The independent build writes its source commit, tree, dependency-lock digest and package checksums in `dist/component-build.json`. Build a committed checkout with Node 24.22.3.
