@@ -100,6 +100,12 @@ window.webosProject = Object.freeze({
   project_identity:()=>session.survey.id,
   project_dirty:()=>revision !== clean,
   async open_project(name,bytes) {await open(decodeProject(bytes,identity));return true;},
+  async import_project(bytes) {
+    checkCurrent();
+    await open(decodeProject(bytes,identity));
+    revision++;
+    return true;
+  },
   export_design() {
     checkCurrent();
     return {name:'Questionnaire design.survey',bytes:designFile(session.survey)};
