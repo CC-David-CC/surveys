@@ -11,15 +11,17 @@ from uuid import uuid4
 import psycopg
 
 
-def verify(database, generated=False):
+def verify(database, generated=False, *, catalog=False):
     if not database.startswith('webos_qa_surveys_'):
         raise ValueError('Disposable Surveys database required')
     results=[]
+    items={}
+    subject=None
     with psycopg.connect(dbname=database) as db:
         sql=db.execute
         epochs=sql('SELECT t.epoch::text,a.epoch::text FROM webos_files.tree_authority t CROSS JOIN webos_files.admission_authority a').fetchone()
 
-        def account():
+        def account(preview=True):
             who='user:'+str(uuid4())
             sid=str(uuid4())
             x,y=secrets.token_urlsafe(32),secrets.token_urlsafe(32)
@@ -28,11 +30,14 @@ def verify(database, generated=False):
             sql('INSERT INTO webos_identity.registered_session VALUES(%s,%s,%s,0,%s,%s,%s)',
                 (secrets.token_urlsafe(32),sid,who,int(time.time())+600,x,y))
             sql('INSERT INTO webos_teams.enrolled VALUES(%s)',(who,))
-            sql("INSERT INTO webos_files.app_preview VALUES('surveys',%s)",(who,))
+            if preview:
+                sql("INSERT INTO webos_files.app_preview VALUES('surveys',%s)",(who,))
             return (who,sid,x,y,*epochs)
 
         @contextmanager
         def session(creds):
+            nonlocal subject
+            subject=creds[0]
             with db.transaction():
                 sql('SET LOCAL ROLE webos_live_files')
                 assert sql('SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user').fetchone()==(False,False)
@@ -58,29 +63,54 @@ def verify(database, generated=False):
             results.append(label)
 
         def info(name):
+            if catalog:
+                return normalized(sql('SELECT * FROM webos_surveys.open_project(%s,NULL)',(items[subject,name],)).fetchone())
             return sql('SELECT * FROM webos_files.file_info(%s)',([name],)).fetchone()
 
         def token(rev):
             return f'{rev[0]}.{rev[1]}'
 
+        def normalized(row):
+            item,name,revision,digest,size=row[:5]
+            items[subject,name]=item
+            assert revision.startswith(f'{item}.')
+            return item,int(revision.split('.')[1]),digest,size
+
         def save(name,doc,prev=None):
             b=json.dumps(doc,ensure_ascii=False).encode()
+            if catalog:
+                return normalized(sql('SELECT * FROM webos_surveys.save_project(%s,%s,%s,%s)',
+                    (prev[0] if prev else uuid4(),name,token(prev) if prev else None,b)).fetchone())
             return sql("SELECT * FROM webos_files.accept_file(%s,%s,%s,%s,%s)",
                 ([name],prev[2] if prev else None,b,sha256(b).hexdigest(),token(prev) if prev else None)).fetchone()
 
         def share(name,permission,rev):
+            if catalog:
+                return one("SELECT webos_teams.share_app_document('surveys',%s,%s,%s,%s,%s)",team,rev[0],token(rev),worker[0],permission)
             return one("SELECT webos_teams.share_document('surveys',%s,%s,%s,%s,%s)",team,[name],token(rev),worker[0],permission)
 
         def take(target,name,key):
+            if catalog:
+                item=one("SELECT webos_teams.take_app_document('surveys',%s,%s,%s,%s)",team,target,name,key)
+                items[subject,name]=item
+                return item
             return one("SELECT webos_teams.take_document('surveys',%s,%s,%s,%s)",team,target,name,key)
 
         def submit(target,name,rev,base):
+            if catalog:
+                return one("SELECT webos_teams.submit_app_document('surveys',%s,%s,%s,%s,%s)",team,target,rev[0],token(rev),token(base))
             return one("SELECT webos_teams.submit_document('surveys',%s,%s,%s,%s,%s)",team,target,[name],token(rev),token(base))
 
         def projects():
+            if catalog:
+                return sql("SELECT name,permission FROM webos_teams.document_sources('surveys') WHERE catalog").fetchall()
             return sql("SELECT name,permission FROM webos_teams.documents('surveys')").fetchall()
 
         def read(name,rev):
+            if catalog:
+                rendered=sql('SELECT * FROM webos_surveys.open_project(%s,%s)',(rev[0],token(rev))).fetchone()[5]
+                assert sha256(rendered).hexdigest()==rev[2] and len(rendered)==rev[3]
+                return json.loads(rendered)
             model = json.loads(one('SELECT webos_surveys.open_native(%s,%s,%s)',[name],*rev[:2]))
             if generated:
                 rendered = one('SELECT webos_files.open_generated(%s,%s,%s)',[name],*rev[:2])
@@ -101,6 +131,10 @@ def verify(database, generated=False):
         with session(manager):
             one('SELECT webos_teams.create_business(%s,%s)',team,'Fictional facilities team')
             home=save(name,clean)
+            if catalog:
+                assert any(r[2]==token(home) for r in sql('SELECT * FROM webos_surveys.list_projects(NULL)').fetchall())
+                deny('Catalog save has no named file','WF404',lambda:one('SELECT webos_files.file_info(%s)',[name]))
+                deny('Catalog rejects the wrong project format','22023',lambda:save('Other app',{**clean,'format':'webos-records'}))
             deny('Sharing requires a current business member','42501',lambda:share(name,'read',home))
             one('SELECT webos_teams.set_worker(%s,%s,true)',team,worker[0])
             for label,extra in [('Owner-bound',dict(owner=manager[0])),('Location',dict(locations=[site])),
@@ -112,6 +146,8 @@ def verify(database, generated=False):
         with session(other):
             assert projects()==[]
             deny('A different enrolled subject cannot use a known project ID','42501',lambda:take(target,local,uuid4()))
+            if catalog:
+                deny('Known manager register ID grants no read','WF404',lambda:read(name,home))
         with session(worker):
             assert projects()==[(name,'read')]
             deny('Raw edition view is private','42501',lambda:sql('TABLE webos_surveys.team_edition'))
@@ -162,13 +198,31 @@ def verify(database, generated=False):
         with session(manager):
             assert read(name,own_answer)['responses']==[secret]
             assert share(name,'none',own_answer)==target
-            assert one("SELECT count(*) FROM webos_teams.document_grants('surveys',%s,%s)",team,[name])==0
+            if catalog:
+                assert one("SELECT count(*) FROM webos_teams.app_document_grants('surveys',%s,%s)",team,own_answer[0])==0
+                deny('Accepted response cannot be overwritten','22023',lambda:save(name,revised,own_answer))
+                deny('Stale catalog save preserves current responses','WF409',lambda:save(name,revised,clean_again))
+                clone=save('Owner backup',{**revised,'responses':[secret],'owner':manager[0]})
+                assert clone[0]!=own_answer[0] and read('Owner backup',clone)==read(name,own_answer)
+            else:
+                assert one("SELECT count(*) FROM webos_teams.document_grants('surveys',%s,%s)",team,[name])==0
+        if catalog:
+            with session(worker):
+                deny('Worker cannot import owner-private response bytes','42501',lambda:save('Owner backup',
+                     {**revised,'responses':[secret],'owner':manager[0]}))
+            unenrolled=account(preview=False)
+            with session(unenrolled):
+                deny('An unenrolled account cannot save a response','42501',lambda:save('Unavailable',
+                     {**revised,'responses':[secret],'owner':unenrolled[0]}))
+                deny('An unenrolled account cannot list private projects','42501',lambda:sql('SELECT * FROM webos_surveys.list_projects(NULL)'))
+            results.append('Same owner can reconstruct private history under an independent catalog ID')
         assert one("""SELECT r.actor FROM webos_files.revision r WHERE (r.subject,r.id,r.ordinal)=(%s,%s,2)""",manager[0],home[0])==worker[0]
         results.extend(['Accepted working-copy and author survive retry','Manager can withdraw the grant after making the project private',
                         'Independent private responses and worker draft survive loss of sharing'])
         if generated:
             assert one("""SELECT count(*) FROM webos_files.revision r WHERE (r.subject,r.id)=(%s,%s)
                 AND r.codec='surveys/1-json-1' AND r.opaque_digest IS NULL""",manager[0],home[0])==6
+        if generated and not catalog:
             legacy_name, legacy_local = 'Earlier questionnaire.survey','Earlier working copy.survey'
             sql("DELETE FROM webos_files.project_extension WHERE extension='.survey'")
             with session(manager):
