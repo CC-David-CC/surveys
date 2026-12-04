@@ -1,6 +1,6 @@
 # Surveys for WebOS
 
-Build a questionnaire, preview it on different screen sizes, and record local responses. Signed-in users save and reopen projects in **Office → Surveys**. **Download** generates an editable `.survey` backup. Existing `.survey` files still open in **My files**.
+Build a questionnaire, preview it on different screen sizes, and record local responses. Signed-in users save and reopen projects in **Management → Records & Reporting → Surveys**. **Download** generates an editable `.survey` backup. Existing `.survey` files still open in **My files**.
 
 A signed-in project owner can record responses and reopen them in the same project. Anon can design and preview forms, with temporary guest Files storage. Preview answers are discarded.
 

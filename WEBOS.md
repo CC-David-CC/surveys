@@ -8,7 +8,7 @@ The owner can void a test or mistaken response and restore it if needed. Add an 
 
 ## Regional work and physical phone replay
 
-1. Open **Office → Surveys** and design a short survey. Preview an answer, then close the preview. The response count should stay at zero.
+1. Open **Management → Records & Reporting → Surveys** and design a short survey. Preview an answer, then close the preview. The response count should stay at zero.
 2. As the signed-in owner, use **Locations** to add Los Angeles with `America/Los_Angeles` and Tokyo with `Asia/Tokyo`. Record a local response at each location. Open **Responses** and filter by location or inclusive dates. Counts and export follow the same filters. Expand **Answer counts** to count exact recorded answers for a question and its original wording. The dates use the location and time zone captured at entry. Entries without a location use UTC.
 3. Rename a question or location, then open the local report. The older response keeps its original labels. Void a test record with a reason, show it with the **Voided** filter, and restore it. Export the visible selection to CSV. Save the `.survey` through My files, close, and reopen in a fresh sign-in.
 4. In Anon, design and preview a small survey, then save and reopen the temporary file. Check that the Record response, Locations, and Responses controls are absent. A new guest session starts with an empty temporary Files scope.
